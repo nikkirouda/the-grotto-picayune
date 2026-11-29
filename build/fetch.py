@@ -171,9 +171,7 @@ def fetch_source(src, http_cache):
             continue
         cats = [t.get("term", "") for t in (e.get("tags") or []) if t.get("term")]
         if skip and cats_match(cats, skip):
-            continue
-        if src.get("min_title_words") and len(title.split()) < src["min_title_words"]:
-            continue                       # section, staff and menu pages a search feed lists (Herald, 2026-11-29)                       # e.g. Pro Football Network's "NBA Trends" (Captain's word 2026-11-27)
+            continue                       # e.g. Pro Football Network's "NBA Trends" (Captain's word 2026-11-27)
         when = entry_time(e)
         summary = ""
         for c in e.get("content", []) or []:
@@ -191,6 +189,8 @@ def fetch_source(src, http_cache):
             summary = summary.replace(suffix.strip(" -–—|"), "").strip()
         if summary.lower().startswith(title.lower()):
             summary = summary[len(title):].lstrip(" .-–—:")
+        if src.get("min_title_words") and len(title.split()) < src["min_title_words"]:
+            continue                       # section, staff and menu pages a search feed lists (Herald, 2026-11-29)
         img = abs_url(link, entry_image(e))
         items.append({
             "url": canonical(link),
