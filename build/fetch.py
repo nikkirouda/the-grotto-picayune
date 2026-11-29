@@ -189,6 +189,8 @@ def fetch_source(src, http_cache):
             summary = summary.replace(suffix.strip(" -–—|"), "").strip()
         if summary.lower().startswith(title.lower()):
             summary = summary[len(title):].lstrip(" .-–—:")
+        if src.get("min_title_words") and len(title.split()) < src["min_title_words"]:
+            continue                       # section, staff and menu pages a search feed lists (Herald, 2026-11-29)
         img = abs_url(link, entry_image(e))
         items.append({
             "url": canonical(link),
@@ -706,7 +708,8 @@ def main():
     muted = set(prefs.get("muted_sources", []))
     pub_cutoff = NOW - dt.timedelta(days=PUBLISH_DAYS)
     items = [v for v in store["items"].values() if v["source"] not in muted and v["source"] in by_id and dt.datetime.fromisoformat(v["published"]) >= pub_cutoff
-             and not (by_id[v["source"]].get("skip_categories") and cats_match(v.get("cats") or [], by_id[v["source"]]["skip_categories"]))]
+             and not (by_id[v["source"]].get("skip_categories") and cats_match(v.get("cats") or [], by_id[v["source"]]["skip_categories"]))
+             and not (by_id[v["source"]].get("min_title_words") and len(v["title"].split()) < by_id[v["source"]]["min_title_words"])]
     # collapse the same story from several sources
     seen_titles = {}
     for v in sorted(items, key=lambda r: by_id.get(r["source"], {}).get("weight", 1), reverse=True):

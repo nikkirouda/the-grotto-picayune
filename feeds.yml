@@ -1,6 +1,7 @@
 # Public source list — every source is free to read, no login, no subscription.
 # Fields: id, name, url (RSS/Atom), home, section, tags (list), weight (0.5–1.5, default 1), place (optional),
 #         skip_categories (optional: feed categories to leave out, whole-word, e.g. [NBA]),
+#         min_title_words (optional: drop items with shorter titles — a search feed's section and staff pages),
 #         fulltext (default true; false = never fetch this source's story text for the in-app reader)
 # Sources for private places live in private.enc (see README) and are merged in at build time.
 # Checked live 2026-11-07. No religious or religion-affiliated outlets (Captain's word 2026-11-09).
@@ -112,7 +113,7 @@ sources:
   # ---- Brown (Captain's ask 2026-11-16): the student paper itself, beside the Brown lens. The Herald refuses
   #      every automated reader (403 from its own feed, robots.txt included, from GitHub's runners too), so its
   #      headlines come through Google News; stories open at the Herald, via Google's link. Headlines only. ----
-  - {id: bdh, name: The Brown Daily Herald, url: "https://news.google.com/rss/search?q=site:browndailyherald.com+when:7d&hl=en-US&gl=US&ceid=US:en", home: "https://www.browndailyherald.com", section: brown, tags: [brown, providence], weight: 1.3, fulltext: false, title_suffix: " - Brown Daily Herald"}
+  - {id: bdh, name: The Brown Daily Herald, url: "https://news.google.com/rss/search?q=site:browndailyherald.com+when:7d&hl=en-US&gl=US&ceid=US:en", home: "https://www.browndailyherald.com", section: brown, tags: [brown, providence], weight: 1.3, fulltext: false, title_suffix: " - Brown Daily Herald", min_title_words: 5}
   # ---- Fun (Captain's picks, 2026-11-07) ----
   - {id: xkcd,         name: xkcd,                        url: "https://xkcd.com/atom.xml", home: "https://xkcd.com", section: fun, tags: [fun, comics, science], fulltext: false, weight: 1.2}
   - {id: onion,        name: The Onion,                   url: "https://theonion.com/feed/", home: "https://theonion.com", section: fun, tags: [fun, satire], weight: 1.1}
