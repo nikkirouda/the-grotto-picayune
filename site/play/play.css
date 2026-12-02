@@ -111,9 +111,8 @@ details.y { margin-top: 24px; color: var(--muted); font-size: .9rem; border-top:
 .dl-item.no { border-color: var(--dislike); background: color-mix(in srgb, var(--dislike) 8%, var(--bg2)); } .dl-list .dl-item.no::before { background: var(--dislike); border-color: var(--dislike); }
 .dl-year { font-family: var(--font); font-weight: 700; font-size: 1.05rem; min-width: 2.7em; color: var(--gold); }
 .dl-text { flex: 1; font-size: 1rem; line-height: 1.35; }
-.dl-move { display: flex; flex-direction: column; gap: 5px; }
-.dl-move button { width: 44px; height: 34px; border-radius: 8px; border: 1px solid var(--tile-edge); background: var(--tile); color: var(--ink); box-shadow: 0 2px 0 var(--tile-edge); }
-.dl-move button:active { transform: translateY(2px); box-shadow: none; } .dl-move button:disabled { opacity: .25; }
+.dl-grip { width: 44px; height: 48px; flex: none; border-radius: 8px; border: 1px solid var(--tile-edge); background: var(--tile); color: var(--muted); font-size: 1.4rem; line-height: 1; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.dl-item.drag { z-index: 2; box-shadow: 0 10px 24px rgba(0,0,0,.25); border-color: var(--gold); } .dl-item.drag .dl-grip { cursor: grabbing; color: var(--gold); }
 
 /* ---- The Quiz */
 .qz-dots { display: flex; gap: 6px; justify-content: center; margin: 2px 0 16px; }

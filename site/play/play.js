@@ -10,7 +10,7 @@ const LS = {
   set(k, v) { try { localStorage.setItem('picayune:play:' + k, JSON.stringify(v)); } catch {} },
 };
 // The styles travel with this file: whatever copy of the page the browser kept, the right stylesheet is loaded.
-const PLAY_V = 26;
+const PLAY_V = 27;
 if (!document.querySelector(`link[href="play.css?v=${PLAY_V}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `play.css?v=${PLAY_V}`; document.head.appendChild(l); document.querySelectorAll('style').forEach(x => x.remove()); }
 try { const t = JSON.parse(localStorage.getItem('picayune:theme')); if (t) document.documentElement.dataset.theme = t; } catch {}
 
@@ -46,7 +46,7 @@ function hub() {
     <h3>The paper's own · new every day</h3>
     <div class="game-grid">
     ${card('#stoppress', '¶', 'Stop Press', 'One five-letter word, six proofs to find it.', st('sp', x => x.over ? 'played' : x.rows.length ? `${x.rows.length} of 6` : ''))}
-    ${card('#typecase', 'T', 'Type Case', 'Seven letters in the tray. How many words can you set?', st('tc', x => x.found.length ? `${x.found.length} word${x.found.length === 1 ? '' : 's'}` : ''))}
+    ${card('#typecase', 'T', 'Type Case', 'Seven letters in the tray. How many words can you set?', st('tc', x => x.won ? 'won' : x.found.length ? `${x.found.length} word${x.found.length === 1 ? '' : 's'}` : ''))}
     ${card('#columns', '▥', 'Four Columns', 'Sixteen words, four hidden groups.', st('fc', x => x.over ? (x.solved.length === 4 ? 'solved' : 'played') : ''))}
     ${card('#crossword', '▦', 'The Crossword', 'A traditional grid, nine squares by nine.', st('cw', x => x.over ? (x.revealed ? 'shown' : 'solved') : ''))}
     ${card('#mini', '▫', 'The Mini', 'A small grid: three across, three down.', st('xw', x => x.over ? (x.revealed ? 'shown' : 'solved') : ''))}
@@ -68,7 +68,8 @@ function embed(id) {
 }
 
 // ------------------------------------------------------------------ Type Case
-const RANKS = [[0, 'Cub'], [0.06, 'Stringer'], [0.15, 'Reporter'], [0.28, 'Correspondent'], [0.42, 'Columnist'], [0.58, 'Editor'], [0.75, 'Publisher'], [1, 'Press Baron']];
+const RANKS = [[0, 'Cub'], [0.06, 'Stringer'], [0.15, 'Reporter'], [0.28, 'Correspondent'], [0.42, 'Columnist'], [0.58, 'Editor'], [0.75, 'Publisher'], [0.9, 'Press Baron']];
+const TC_WIN = 0.9;   // nine-tenths of the day's points wins the tray; the last few words are for the completist
 const tcScore = (w, full) => (w.length - 3) + (full ? 7 : 0);
 async function typecase() {
   frame('Type Case');
@@ -78,7 +79,7 @@ async function typecase() {
   const total = p.words.reduce((t, w) => t + tcScore(w, isFull(w)), 0);
   const st = LS.get('tc:' + todayKey(), { found: [], bonus: [] });
   let cur = '', order = p.letters.split('');
-  $('#main').innerHTML = `<p class="howto">Set words of four letters or more. Every word needs the gold letter; letters can be reused. A word using all seven is a <b>full tray</b>.</p>
+  $('#main').innerHTML = `<p class="howto">Set words of four letters or more. Every word needs the gold letter; letters can be reused. A word using all seven is a <b>full tray</b>. Reach nine-tenths of the points to win the day.</p>
     <div class="rank"><span><b id="tcRank"></b></span><span id="tcPts"></span></div><div class="meter"><i id="tcBar"></i></div>
     <div class="tc-word" id="tcWord" aria-live="polite"></div><div class="msg" id="tcMsg"></div>
     <div class="tc-tray" id="tcTray"></div>
@@ -111,7 +112,9 @@ async function typecase() {
     if (w.length < 4) say('Four letters or more.');
     else if (!w.includes(p.key)) say(`It needs the gold letter, ${p.key.toUpperCase()}.`);
     else if (st.found.includes(w) || st.bonus.includes(w)) say('Already set.');
-    else if (p.words.includes(w)) { st.found.push(w); LS.set('tc:' + todayKey(), st); say(isFull(w) ? `Full tray! +${tcScore(w, true)}` : `+${tcScore(w, false)}`); if (st.found.length === p.words.length) say('Every word found. Put the paper to bed.'); }
+    else if (p.words.includes(w)) { st.found.push(w); LS.set('tc:' + todayKey(), st); say(isFull(w) ? `Full tray! +${tcScore(w, true)}` : `+${tcScore(w, false)}`);
+      if (!st.won && st.found.reduce((t, x) => t + tcScore(x, isFull(x)), 0) >= TC_WIN * total) { st.won = true; LS.set('tc:' + todayKey(), st); say('Press Baron! You\'ve won today\'s tray. The rest are there if you want them.'); }
+      if (st.found.length === p.words.length) say('Every word found. Put the paper to bed.'); }
     else if ((p.more || []).includes(w)) { st.bonus.push(w); LS.set('tc:' + todayKey(), st); say('A real word, but an uncommon one: noted as a bonus.'); }
     else say('Not in the paper\'s word list.');
     draw();
@@ -296,21 +299,54 @@ async function dateline() {
   let start = shuffle(picks, 77 + n); if (start.join() === right.join()) start = start.reverse();
   let st = LS.get('dl:' + todayKey(), null);
   if (!st || st.order.length !== N) st = { order: start, checks: 0, over: false };
-  $('#main').innerHTML = `<p class="howto">Put these ten events in order, earliest at the top. You have four checks; each shows which ones are in the right place.</p>
+  $('#main').innerHTML = `<p class="howto">Put these ten events in order, earliest at the top: drag each one by its handle. You have four checks; each shows which ones are in the right place.</p>
     <div id="dlList" class="dl-list"></div><div class="msg" id="dlMsg"></div>
     <div class="row"><button class="btn" id="dlCheck">Check the order</button></div>`;
   let marks = null;
   const say = t => { $('#dlMsg').textContent = t; };
   const draw = () => {
     $('#dlList').innerHTML = st.order.map((id, i) => { const ok = st.over || marks ? id === right[i] : null;
-      return `<div class="dl-item ${ok === true ? 'ok' : ok === false ? 'no' : ''}"><span class="dl-year">${st.over ? data.events[id][0] : (i + 1)}</span><span class="dl-text">${esc(data.events[id][1])}</span>${st.over ? '' : `<span class="dl-move"><button data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move earlier">▲</button><button data-i="${i}" data-d="1" ${i === N - 1 ? 'disabled' : ''} aria-label="Move later">▼</button></span>`}</div>`; }).join('');
+      return `<div data-id="${id}" class="dl-item ${ok === true ? 'ok' : ok === false ? 'no' : ''}"><span class="dl-year">${st.over ? data.events[id][0] : (i + 1)}</span><span class="dl-text">${esc(data.events[id][1])}</span>${st.over ? '' : `<button class="dl-grip" data-i="${i}" aria-label="Drag to move (or use the up and down arrow keys)">⠿</button>`}</div>`; }).join('');
     $('#dlCheck').disabled = st.over;
     if (st.over) { const good = st.order.filter((id, i) => id === right[i]).length;
       if (good < N) $('#dlList').insertAdjacentHTML('beforeend', `<p class="howto" style="margin-top:14px">The right order:</p>` + right.map(id => `<div class="dl-item ok"><span class="dl-year">${data.events[id][0]}</span><span class="dl-text">${esc(data.events[id][1])}</span></div>`).join(''));
       say(good === N ? `All ten in order, with ${st.checks} check${st.checks === 1 ? '' : 's'}. More tomorrow.` : `${good} of ${N} in the right place. More tomorrow.`); }
     else $('#dlCheck').textContent = `Check the order (${CHECKS - st.checks} left)`;
   };
-  $('#dlList').onclick = e => { const b = e.target.closest('button'); if (!b || st.over) return; const i = +b.dataset.i, j = i + (+b.dataset.d); [st.order[i], st.order[j]] = [st.order[j], st.order[i]]; marks = null; say(''); LS.set('dl:' + todayKey(), st); draw(); };
+  const moved = () => { marks = null; say(''); LS.set('dl:' + todayKey(), st); draw(); };
+  // Drag an event by its handle; the others make room as it passes. The page scrolls when the finger nears an edge.
+  let drag = null;
+  $('#dlList').addEventListener('pointerdown', e => {
+    const g = e.target.closest('.dl-grip'); if (!g || st.over) return;
+    e.preventDefault(); $('#dlList').setPointerCapture(e.pointerId);   // the list, not the handle: the handle moves in the page
+    const el = g.closest('.dl-item'), r = el.getBoundingClientRect();
+    drag = { el, g, from: +g.dataset.i, off: e.clientY - r.top, y: e.clientY };
+    el.classList.add('drag');
+  });
+  const place = () => {
+    const { el, off, y } = drag;
+    const others = [...$('#dlList').querySelectorAll('.dl-item')].filter(x => x !== el);
+    el.style.transform = ''; const h = el.getBoundingClientRect().height, mid = y - off + h / 2;
+    const k = others.filter(x => { const b = x.getBoundingClientRect(); return b.top + b.height / 2 < mid; }).length;
+    if ((others[k] || null) !== el.nextElementSibling) $('#dlList').insertBefore(el, others[k] || null);
+    el.style.transform = `translateY(${y - off - el.getBoundingClientRect().top}px)`;
+  };
+  $('#dlList').addEventListener('pointermove', e => {
+    if (!drag) return; drag.y = e.clientY;
+    if (e.clientY < 70) window.scrollBy(0, -12); else if (e.clientY > innerHeight - 70) window.scrollBy(0, 12);
+    place();
+  });
+  const drop = () => {
+    if (!drag) return; const ids = [...$('#dlList').querySelectorAll('.dl-item')].map(x => +x.dataset.id);
+    const changed = ids.join() !== st.order.join(); drag = null;
+    if (changed) { st.order = ids; moved(); } else draw();
+  };
+  $('#dlList').addEventListener('pointerup', drop); $('#dlList').addEventListener('pointercancel', drop);
+  $('#dlList').addEventListener('keydown', e => {
+    const g = e.target.closest('.dl-grip'); if (!g || st.over || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault(); const i = +g.dataset.i, j = i + (e.key === 'ArrowUp' ? -1 : 1); if (j < 0 || j >= N) return;
+    [st.order[i], st.order[j]] = [st.order[j], st.order[i]]; moved(); $(`#dlList .dl-grip[data-i="${j}"]`).focus();
+  });
   $('#dlCheck').onclick = () => { st.checks++; marks = true; const good = st.order.filter((id, i) => id === right[i]).length; if (good === N || st.checks >= CHECKS) st.over = true; else say(`${good} of ${N} in the right place.`); LS.set('dl:' + todayKey(), st); draw(); };
   keyHandler = null; draw();
 }
