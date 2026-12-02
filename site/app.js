@@ -44,6 +44,7 @@ let currentList = [];
 let manifest = {};
 let articleKey = null;      // derived once per page load from the manifest's salt
 let readerItem = null;
+let listY = 0, leavingReader = false;   // where the list was when a story opened, so closing it lands back there
 
 // ------------------------------------------------------------- utilities
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -334,6 +335,7 @@ function markRead(it, n) {
   }
 }
 async function openReader(it, n) {
+  if (!readerItem) listY = window.scrollY;
   readerItem = it;
   const r = $('#reader');
   $('#readerSrc').textContent = it._src;
@@ -510,7 +512,10 @@ function sanitizeArticle(htmlText, hero, title) {
   return doc.body.innerHTML;
 }
 function closeReader(fromHistory) {
+  if (!readerItem) return;
   $('#reader').classList.add('hidden'); document.body.style.overflow = ''; readerItem = null;
+  leavingReader = true;
+  const y = listY; window.scrollTo(0, y); requestAnimationFrame(() => window.scrollTo(0, y));
   if (!fromHistory && location.hash.endsWith('/read')) history.back();
 }
 function pruneRead() { const cut = Date.now() - 21 * 864e5; for (const k in read) if (read[k] < cut) delete read[k]; }
@@ -664,7 +669,11 @@ function openMenu(open) {
 }
 function go() {
   if (location.hash.endsWith('/read')) { if (!readerItem) history.replaceState(null, '', location.hash.replace(/\/read$/, '')); else return; }
-  route = location.hash.replace(/^#\/?/, '').replace(/\/read$/, '') || 'foryou';
+  const next = location.hash.replace(/^#\/?/, '').replace(/\/read$/, '') || 'foryou';
+  // Leaving a story is not a change of section: keep the list, any search and the place in it as they were.
+  if (leavingReader && next === route) { leavingReader = false; window.scrollTo(0, listY); return; }
+  leavingReader = false;
+  route = next;
   query = ''; $('#q').value = '';
   countVisit(route);
   renderTabs(); buildList(); window.scrollTo(0, 0);
