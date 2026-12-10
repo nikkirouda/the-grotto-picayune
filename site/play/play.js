@@ -10,7 +10,7 @@ const LS = {
   set(k, v) { try { localStorage.setItem('picayune:play:' + k, JSON.stringify(v)); } catch {} },
 };
 // The styles travel with this file: whatever copy of the page the browser kept, the right stylesheet is loaded.
-const PLAY_V = 27;
+const PLAY_V = 28;
 if (!document.querySelector(`link[href="play.css?v=${PLAY_V}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `play.css?v=${PLAY_V}`; document.head.appendChild(l); document.querySelectorAll('style').forEach(x => x.remove()); }
 try { const t = JSON.parse(localStorage.getItem('picayune:theme')); if (t) document.documentElement.dataset.theme = t; } catch {}
 
@@ -27,7 +27,14 @@ const dayNo = start => { const [y, m, d] = start.split('-').map(Number); const n
 const todayKey = () => { const n = new Date(); return `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`; };
 const cache = {};
 const load = async name => cache[name] || (cache[name] = await fetch(name + '.json').then(r => r.json()));
-const shuffle = (a, seed) => { a = a.slice(); let s = seed || Math.floor(Math.random() * 1e9); for (let i = a.length - 1; i > 0; i--) { s = (s * 1103515245 + 12345) & 0x7fffffff; const j = s % (i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// Seeded shuffle (mulberry32). The old one was a bare power-of-two LCG whose low bits barely changed between
+// neighbouring seeds, so Dateline drew nearly the same events every day (Magna Carta, again). Fixed 2026-12-10.
+const rand = seed => { let t = (seed == null ? Math.floor(Math.random() * 4294967296) : Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b)) >>> 0; return () => { t = (t + 0x6d2b79f5) >>> 0; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; };
+const shuffle = (a, seed) => { a = a.slice(); const r = rand(seed); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// How to play: folded at the foot of each game, out of the way (Captain's word 2026-12-10).
+const rules = html => `<details class="rules"><summary>How to play</summary>${html}</details>`;
+// On a laptop, show which key does what; on a phone these stay hidden.
+const kbd = k => `<kbd class="kh">${k}</kbd>`;
 
 function frame(title, own) {
   $('#title').textContent = title;
@@ -46,12 +53,12 @@ function hub() {
     <h3>The paper's own · new every day</h3>
     <div class="game-grid">
     ${card('#stoppress', '¶', 'Stop Press', 'One five-letter word, six proofs to find it.', st('sp', x => x.over ? 'played' : x.rows.length ? `${x.rows.length} of 6` : ''))}
-    ${card('#typecase', 'T', 'Type Case', 'Seven letters in the tray. How many words can you set?', st('tc', x => x.won ? 'won' : x.found.length ? `${x.found.length} word${x.found.length === 1 ? '' : 's'}` : ''))}
-    ${card('#columns', '▥', 'Four Columns', 'Sixteen words, four hidden groups.', st('fc', x => x.over ? (x.solved.length === 4 ? 'solved' : 'played') : ''))}
+    ${card('#typecase', 'T', 'Type Case', 'Seven letters in the tray. How many words can you set?', st('tc2', x => x.won ? 'won' : x.found.length ? `${x.found.length} word${x.found.length === 1 ? '' : 's'}` : ''))}
+    ${card('#columns', '▥', 'Four Columns', 'Sixteen words, four hidden groups.', st('fc2', x => x.over ? (x.solved.length === 4 ? 'solved' : 'played') : ''))}
     ${card('#crossword', '▦', 'The Crossword', 'A traditional grid, nine squares by nine.', st('cw', x => x.over ? (x.revealed ? 'shown' : 'solved') : ''))}
     ${card('#mini', '▫', 'The Mini', 'A small grid: three across, three down.', st('xw', x => x.over ? (x.revealed ? 'shown' : 'solved') : ''))}
-    ${card('#dateline', '⏳', 'Dateline', 'Ten events from history, to put in order.', st('dl', x => x.over ? 'played' : ''))}
-    ${card('#quiz', '?', 'The Quiz', 'Six questions, one from each category.', st('qz', x => x.picks.length >= 6 ? 'played' : ''))}
+    ${card('#dateline', '⏳', 'Dateline', 'Ten events from history, to put in order.', st('dl2', x => x.over ? 'played' : ''))}
+    ${card('#quiz', '?', 'The Quiz', 'Six questions, one from each category.', st('qz2', x => x.picks.length >= 6 ? 'played' : ''))}
     </div>
     <h3>From elsewhere · free</h3>
     <div class="shelf">${SHELF.map(g => card(g.embed ? '#g:' + g.id : g.url, g.icon, g.name, g.d, '', !g.embed, true)).join('')}</div>
@@ -68,8 +75,10 @@ function embed(id) {
 }
 
 // ------------------------------------------------------------------ Type Case
-const RANKS = [[0, 'Cub'], [0.06, 'Stringer'], [0.15, 'Reporter'], [0.28, 'Correspondent'], [0.42, 'Columnist'], [0.58, 'Editor'], [0.75, 'Publisher'], [0.9, 'Press Baron']];
-const TC_WIN = 0.9;   // nine-tenths of the day's points wins the tray; the last few words are for the completist
+const RANKS = [[0, 'Cub'], [0.05, 'Stringer'], [0.12, 'Reporter'], [0.22, 'Correspondent'], [0.33, 'Columnist'], [0.45, 'Editor'], [0.58, 'Publisher'], [0.7, 'Press Baron']];
+// Seven-tenths of the day's list wins the tray (was nine-tenths of a far longer list; Captain's word 2026-12-10: too
+// many answers). Any real word scores, the rarer ones included: they count toward the win but are never needed.
+const TC_WIN = 0.7;
 const tcScore = (w, full) => (w.length - 3) + (full ? 7 : 0);
 async function typecase() {
   frame('Type Case');
@@ -77,28 +86,29 @@ async function typecase() {
   const p = data.puzzles[n % data.puzzles.length], yest = n > 0 ? data.puzzles[(n - 1) % data.puzzles.length] : null;
   const all = new Set([p.key, ...p.letters]), isFull = w => new Set(w).size === 7;
   const total = p.words.reduce((t, w) => t + tcScore(w, isFull(w)), 0);
-  const st = LS.get('tc:' + todayKey(), { found: [], bonus: [] });
+  const st = LS.get('tc2:' + todayKey(), { found: [], bonus: [] });
   let cur = '', order = p.letters.split('');
-  $('#main').innerHTML = `<p class="howto">Set words of four letters or more. Every word needs the gold letter; letters can be reused. A word using all seven is a <b>full tray</b>. Reach nine-tenths of the points to win the day.</p>
-    <div class="rank"><span><b id="tcRank"></b></span><span id="tcPts"></span></div><div class="meter"><i id="tcBar"></i></div>
+  $('#main').innerHTML = `<div class="rank"><span><b id="tcRank"></b></span><span id="tcPts"></span></div><div class="meter"><i id="tcBar"></i></div>
     <div class="tc-word" id="tcWord" aria-live="polite"></div><div class="msg" id="tcMsg"></div>
     <div class="tc-tray" id="tcTray"></div>
-    <div class="row"><button class="btn quiet" id="tcDel">Delete</button><button class="btn quiet" id="tcMix">Shuffle</button><button class="btn" id="tcGo">Enter</button></div>
+    <div class="row"><button class="btn quiet" id="tcDel">Delete ${kbd('⌫')}</button><button class="btn quiet" id="tcMix">Shuffle ${kbd('space')}</button><button class="btn" id="tcGo">Enter ${kbd('⏎')}</button></div>
     <div class="found" id="tcFound"></div>
     <div class="row"><button class="btn quiet" id="tcReveal">Show today's answers</button></div>
     <div id="tcMissed"></div>
-    ${yest ? `<details class="y"><summary>Yesterday's words (${yest.words.length})</summary><p>${yest.words.map(esc).join(', ')}</p></details>` : ''}`;
+    ${yest ? `<details class="y"><summary>Yesterday's words (${yest.words.length})</summary><p>${yest.words.map(esc).join(', ')}</p></details>` : ''}
+    ${rules(`<p>Set words of four letters or more from the tray. Every word needs the gold letter; letters can be used more than once. A word using all seven is a <b>full tray</b> (7 bonus points). A four-letter word is worth 1 point, longer words 1 more per extra letter.</p><p>Any real English word counts. Rarer ones are marked in italics: they score, but you never need them. Reach seven-tenths of the day's points to win the tray.</p><p>On a keyboard: type the letters, Enter to set, Backspace to delete, Space to shuffle.</p>`)}`;
   const say = t => { $('#tcMsg').textContent = t; };
+  const tcPts = () => [...st.found, ...st.bonus].reduce((t, w) => t + tcScore(w, isFull(w)), 0);
   const draw = () => {
     $('#tcWord').innerHTML = cur.split('').map(c => c === p.key ? `<span class="k">${c}</span>` : c).join('');
     const o = order; const tiles = [o[0], o[1], o[2], p.key, o[3], o[4], o[5]];   // the gold letter is the bar across the middle
     $('#tcTray').innerHTML = tiles.map((c, i) => `<button data-c="${c}" class="${i === 3 ? 'key' : ''}">${c}</button>`).join('');
-    const pts = st.found.reduce((t, w) => t + tcScore(w, isFull(w)), 0), frac = pts / total;
+    const pts = tcPts(), frac = Math.min(1, pts / total);
     const r = RANKS.filter(x => frac >= x[0]).pop(), next = RANKS.find(x => x[0] > frac);
     $('#tcRank').textContent = r[1];
     $('#tcPts').textContent = `${pts} of ${total} points · ${st.found.length} of ${p.words.length} words` + (next ? ` · ${Math.ceil(next[0] * total) - pts} to ${next[1]}` : '');
     $('#tcBar').style.width = Math.round(frac * 100) + '%';
-    $('#tcFound').innerHTML = st.found.slice().sort().map(w => `<span class="${isFull(w) ? 'full' : ''}">${w}</span>`).join('') + st.bonus.slice().sort().map(w => `<span class="bonus" title="a real word, but not on today's list">${w}</span>`).join('');
+    $('#tcFound').innerHTML = st.found.slice().sort().map(w => `<span class="${isFull(w) ? 'full' : ''}">${w}</span>`).join('') + st.bonus.slice().sort().map(w => `<span class="bonus ${isFull(w) ? 'full' : ''}" title="a rarer word: it scores, but it isn't on today's list">${w}</span>`).join('');
   };
   const showMissed = () => {
     if (!st.revealed) return;
@@ -112,10 +122,11 @@ async function typecase() {
     if (w.length < 4) say('Four letters or more.');
     else if (!w.includes(p.key)) say(`It needs the gold letter, ${p.key.toUpperCase()}.`);
     else if (st.found.includes(w) || st.bonus.includes(w)) say('Already set.');
-    else if (p.words.includes(w)) { st.found.push(w); LS.set('tc:' + todayKey(), st); say(isFull(w) ? `Full tray! +${tcScore(w, true)}` : `+${tcScore(w, false)}`);
-      if (!st.won && st.found.reduce((t, x) => t + tcScore(x, isFull(x)), 0) >= TC_WIN * total) { st.won = true; LS.set('tc:' + todayKey(), st); say('Press Baron! You\'ve won today\'s tray. The rest are there if you want them.'); }
-      if (st.found.length === p.words.length) say('Every word found. Put the paper to bed.'); }
-    else if ((p.more || []).includes(w)) { st.bonus.push(w); LS.set('tc:' + todayKey(), st); say('A real word, but an uncommon one: noted as a bonus.'); }
+    else if (p.words.includes(w) || (p.more || []).includes(w)) {
+      const rare = !p.words.includes(w); (rare ? st.bonus : st.found).push(w); LS.set('tc2:' + todayKey(), st);
+      say((isFull(w) ? 'Full tray! ' : rare ? 'A rarer one, and it counts. ' : '') + `+${tcScore(w, isFull(w))}`);
+      if (!st.won && tcPts() >= TC_WIN * total) { st.won = true; LS.set('tc2:' + todayKey(), st); say('Press Baron! You\'ve won today\'s tray. The rest are there if you want them.'); }
+      if (st.found.length === p.words.length) say('Every word on the list. Put the paper to bed.'); }
     else say('Not in the paper\'s word list.');
     draw();
   };
@@ -124,8 +135,8 @@ async function typecase() {
   $('#tcDel').onclick = () => { cur = cur.slice(0, -1); draw(); };
   $('#tcMix').onclick = () => { order = shuffle(order); draw(); };
   $('#tcGo').onclick = enter;
-  $('#tcReveal').onclick = () => { if (!confirm('Show all of today\'s answers? That ends today\'s game.')) return; st.revealed = true; LS.set('tc:' + todayKey(), st); showMissed(); };
-  keyHandler = e => { if (e.metaKey || e.ctrlKey || e.altKey) return; if (e.key === 'Enter') { e.preventDefault(); enter(); } else if (e.key === 'Backspace') { cur = cur.slice(0, -1); draw(); } else if (/^[a-z]$/i.test(e.key)) add(e.key.toLowerCase()); };
+  $('#tcReveal').onclick = () => { if (!confirm('Show all of today\'s answers? That ends today\'s game.')) return; st.revealed = true; LS.set('tc2:' + todayKey(), st); showMissed(); };
+  keyHandler = e => { if (e.metaKey || e.ctrlKey || e.altKey) return; if (e.key === 'Enter') { e.preventDefault(); enter(); } else if (e.key === 'Backspace') { cur = cur.slice(0, -1); draw(); } else if (e.key === ' ') { e.preventDefault(); order = shuffle(order); draw(); } else if (/^[a-z]$/i.test(e.key)) add(e.key.toLowerCase()); };
   draw(); showMissed();
 }
 
@@ -135,28 +146,30 @@ async function columns() {
   const data = await load('columns'); const n = dayNo(data.start);
   const p = data.puzzles[n % data.puzzles.length];
   const groupOf = {}; p.g.forEach((g, i) => g[1].forEach(w => groupOf[w] = i));
-  const st = LS.get('fc:' + todayKey(), { solved: [], slips: 0, over: false, tried: [] });
-  let order = shuffle(Object.keys(groupOf), n + 7), sel = [];
-  $('#main').innerHTML = `<p class="howto">Sort the sixteen words into four groups of four that belong together. Pick four and file them. Four slips and the edition goes to press without you.</p>
-    <div id="fcSolved"></div><div class="fc-grid" id="fcGrid"></div><div class="msg" id="fcMsg"></div>
-    <div class="row"><button class="btn quiet" id="fcMix">Shuffle</button><button class="btn quiet" id="fcClear">Clear</button><button class="btn" id="fcGo">File these four</button></div>
-    <div class="slips" id="fcSlips"></div>`;
+  const st = LS.get('fc2:' + todayKey(), { solved: [], slips: 0, over: false, tried: [] });
+  let order = shuffle(Object.keys(groupOf), n + 7), sel = [], shownOrder = [];
+  $('#main').innerHTML = `<div id="fcSolved"></div><div class="fc-grid" id="fcGrid"></div><div class="msg" id="fcMsg"></div>
+    <div class="row"><button class="btn quiet" id="fcMix">Shuffle ${kbd('space')}</button><button class="btn quiet" id="fcClear">Clear ${kbd('esc')}</button><button class="btn" id="fcGo">File these four ${kbd('⏎')}</button></div>
+    <div class="slips" id="fcSlips"></div>
+    ${rules(`<p>Sort the sixteen words into four groups of four that belong together. Pick four and file them. Four slips and the edition goes to press without you.</p><p>Watch for words that seem to fit two groups: only one way of sorting all sixteen works. The groups run from plain to devious, and the last usually turns on the word itself (sounds like, hides, goes before or after) rather than its meaning.</p><p>On a keyboard: each tile has a letter; type it to pick the tile, Enter to file, Esc to clear, Space to shuffle.</p>`)}`;
   const say = t => { $('#fcMsg').textContent = t; };
-  const save = () => LS.set('fc:' + todayKey(), st);
+  const save = () => LS.set('fc2:' + todayKey(), st);
   const draw = () => {
     const shown = st.over ? p.g.map((_, i) => i).sort((a, b) => (st.solved.indexOf(a) < 0 ? 9 : st.solved.indexOf(a)) - (st.solved.indexOf(b) < 0 ? 9 : st.solved.indexOf(b))) : st.solved;
     $('#fcSolved').innerHTML = shown.map(i => `<div class="fc-solved ${st.solved.includes(i) ? '' : 'missed'}"><b>${esc(p.g[i][0])}</b><span>${p.g[i][1].map(esc).join(', ')}</span></div>`).join('');
     const left = st.over ? [] : order.filter(w => !st.solved.includes(groupOf[w]));
-    $('#fcGrid').innerHTML = left.map(w => `<button class="${sel.includes(w) ? 'sel' : ''}" data-w="${esc(w)}">${esc(w)}</button>`).join('');
+    shownOrder = left;
+    $('#fcGrid').innerHTML = left.map((w, i) => `<button class="${sel.includes(w) ? 'sel' : ''}" data-w="${esc(w)}">${kbd(String.fromCharCode(65 + i))}${esc(w)}</button>`).join('');
     $('#fcGo').disabled = sel.length !== 4 || st.over; $('#fcMix').disabled = $('#fcClear').disabled = st.over;
     $('#fcSlips').textContent = st.over ? '' : 'Slips left: ' + '●'.repeat(4 - st.slips) + '○'.repeat(st.slips);
     if (st.over) say(st.solved.length === 4 ? (st.slips === 0 ? 'A clean sheet. Come back tomorrow.' : `Filed with ${st.slips} slip${st.slips === 1 ? '' : 's'}. Come back tomorrow.`) : 'The edition went to press. The groups are above; a new sheet tomorrow.');
   };
-  $('#fcGrid').onclick = e => { const b = e.target.closest('button'); if (!b || st.over) return; const w = b.dataset.w; if (sel.includes(w)) sel = sel.filter(x => x !== w); else if (sel.length < 4) sel.push(w); say(''); draw(); };
+  const toggle = w => { if (st.over || !w) return; if (sel.includes(w)) sel = sel.filter(x => x !== w); else if (sel.length < 4) sel.push(w); say(''); draw(); };
+  $('#fcGrid').onclick = e => { const b = e.target.closest('button'); if (b) toggle(b.dataset.w); };
   $('#fcMix').onclick = () => { order = shuffle(order); draw(); };
   $('#fcClear').onclick = () => { sel = []; draw(); };
   $('#fcGo').onclick = () => {
-    if (sel.length !== 4) return;
+    if (sel.length !== 4 || st.over) return;
     const key = sel.slice().sort().join('|');
     if (st.tried.includes(key)) { say('You have tried those four already.'); return; }
     st.tried.push(key);
@@ -166,7 +179,9 @@ async function columns() {
     else { st.slips++; say(best === 3 ? 'One away.' : 'Not a group.'); if (st.slips >= 4) { st.over = true; sel = []; } }
     save(); draw();
   };
-  keyHandler = null;
+  keyHandler = e => { if (e.metaKey || e.ctrlKey || e.altKey || st.over) return;
+    if (e.key === 'Enter') { e.preventDefault(); $('#fcGo').onclick(); } else if (e.key === 'Escape' || e.key === 'Backspace') { sel = []; draw(); }
+    else if (e.key === ' ') { e.preventDefault(); order = shuffle(order); draw(); } else if (/^[a-p]$/i.test(e.key)) toggle(shownOrder[e.key.toUpperCase().charCodeAt(0) - 65]); };
   draw();
 }
 
@@ -186,8 +201,8 @@ async function stoppress() {
   const valid = w => { for (let i = 0; i < data.guesses.length; i += 5) if (data.guesses.startsWith(w, i)) return true; return false; };
   const st = LS.get('sp:' + todayKey(), { rows: [], over: false });
   let cur = '';
-  $('#main').innerHTML = `<p class="howto">Find today's five-letter word in six proofs. After each, the proofreader marks every letter: <span class="sp-key set">set</span> right place, <span class="sp-key move">move</span> in the word but elsewhere, <span class="sp-key struck">struck</span> not in the word.</p>
-    <div class="sp-sheet" id="spSheet"></div><div class="msg" id="spMsg"></div><div class="sp-kb" id="spKb"></div>`;
+  $('#main').innerHTML = `<div class="sp-sheet" id="spSheet"></div><div class="msg" id="spMsg"></div><div class="sp-kb" id="spKb"></div>
+    ${rules(`<p>Find today's five-letter word in six proofs. After each, the proofreader marks every letter: <span class="sp-key set">set</span> right place, <span class="sp-key move">move</span> in the word but elsewhere, <span class="sp-key struck">struck</span> not in the word.</p><p>On a keyboard: just type, Enter to proof, Backspace to delete.</p>`)}`;
   const say = t => { $('#spMsg').textContent = t; };
   const draw = () => {
     let h = '';
@@ -249,7 +264,8 @@ async function crossword(kind) {
   $('#main').innerHTML = `<div class="xw-clue" id="xwClue"></div><div class="xw-grid n${N}" id="xwGrid" style="grid-template-columns:repeat(${N},1fr)"></div><div class="msg" id="xwMsg"></div>
     <div class="sp-kb" id="xwKb"></div>
     <div class="row"><button class="btn quiet" id="xwCheck">Check</button><button class="btn quiet" id="xwReveal">Show the answers</button>${!mini && raw.ae ? `<button class="btn quiet" id="xwEase">${gentle ? 'Harder clues' : 'Gentler clues'}</button>` : ''}</div>
-    <div class="xw-lists"><div><h4>Across</h4><div class="xw-list" id="xwA"></div></div><div><h4>Down</h4><div class="xw-list" id="xwD"></div></div></div>`;
+    <div class="xw-lists"><div><h4>Across</h4><div class="xw-list" id="xwA"></div></div><div><h4>Down</h4><div class="xw-list" id="xwD"></div></div></div>
+    ${rules(`<p>Tap a square to choose it; tap it again to switch between across and down. Tap a clue to jump to it. Check marks wrong letters without giving anything away.</p><p>On a keyboard: type letters, Backspace to delete, arrow keys to move.</p>`)}`;
   $('#xwKb').innerHTML = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm⌫'].map(row => '<div>' + [...row].map(ch => `<button data-k="${ch}" class="${ch === '⌫' ? 'wide' : ''}">${ch}</button>`).join('') + '</div>').join('');
   const say = t => { $('#xwMsg').textContent = t; };
   const cur = () => entryAt(r, c, dir) || entryAt(r, c, dir === 'a' ? 'd' : 'a');
@@ -293,27 +309,37 @@ async function crossword(kind) {
 async function dateline() {
   const N = 10, CHECKS = 4;   // ten events, four checks (Captain's word 2026-11-28)
   frame('Dateline');
-  const data = await load('timeline'); const n = dayNo(data.start);
-  const picks = shuffle(data.events.map((_, i) => i), 1000 + n).slice(0, N);
+  const data = await load('timeline'); const n = dayNo(data.start), E = data.events.length;
+  // Deal the whole deck before any event comes round again: each pass through the list is its own shuffle, and
+  // day n takes the next ten cards. (Was a fresh shuffle each day, which kept dealing the same few events.)
+  const deck = k => shuffle(data.events.map((_, i) => i), 4242 + Math.floor(k / E))[k % E];
+  const picks = []; for (let k = n * N; picks.length < N; k++) { const id = deck(k); if (!picks.includes(id)) picks.push(id); }
   const right = picks.slice().sort((a, b) => data.events[a][0] - data.events[b][0]);
   let start = shuffle(picks, 77 + n); if (start.join() === right.join()) start = start.reverse();
-  let st = LS.get('dl:' + todayKey(), null);
+  let st = LS.get('dl2:' + todayKey(), null);
   if (!st || st.order.length !== N) st = { order: start, checks: 0, over: false };
-  $('#main').innerHTML = `<p class="howto">Put these ten events in order, earliest at the top: drag each one by its handle. You have four checks; each shows which ones are in the right place.</p>
-    <div id="dlList" class="dl-list"></div><div class="msg" id="dlMsg"></div>
-    <div class="row"><button class="btn" id="dlCheck">Check the order</button></div>`;
-  let marks = null;
+  $('#main').innerHTML = `<div id="dlList" class="dl-list"></div><div class="msg" id="dlMsg"></div>
+    <div class="row"><button class="btn" id="dlCheck">Check the order</button></div>
+    ${rules(`<p>Put these ten events in order, earliest at the top. Drag one by its handle, or tap an event and then tap where it should go. You have four checks; each shows which ones are in the right place.</p><p>On a keyboard: type an event's letter to pick it up, then the arrow keys to move it (or another letter to drop it there); Enter checks.</p>`)}`;
+  let marks = null, pick = null;
   const say = t => { $('#dlMsg').textContent = t; };
   const draw = () => {
     $('#dlList').innerHTML = st.order.map((id, i) => { const ok = st.over || marks ? id === right[i] : null;
-      return `<div data-id="${id}" class="dl-item ${ok === true ? 'ok' : ok === false ? 'no' : ''}"><span class="dl-year">${st.over ? data.events[id][0] : (i + 1)}</span><span class="dl-text">${esc(data.events[id][1])}</span>${st.over ? '' : `<button class="dl-grip" data-i="${i}" aria-label="Drag to move (or use the up and down arrow keys)">⠿</button>`}</div>`; }).join('');
+      return `<div data-id="${id}" data-i="${i}" class="dl-item ${ok === true ? 'ok' : ok === false ? 'no' : ''} ${pick === i && !st.over ? 'picked' : ''}"><span class="dl-year">${st.over ? yr(data.events[id][0]) : `${i + 1}${kbd(String.fromCharCode(65 + i))}`}</span><span class="dl-text">${esc(data.events[id][1])}</span>${st.over ? '' : `<button class="dl-grip" data-i="${i}" aria-label="Drag to move (or use the up and down arrow keys)">⠿</button>`}</div>`; }).join('');
     $('#dlCheck').disabled = st.over;
     if (st.over) { const good = st.order.filter((id, i) => id === right[i]).length;
-      if (good < N) $('#dlList').insertAdjacentHTML('beforeend', `<p class="howto" style="margin-top:14px">The right order:</p>` + right.map(id => `<div class="dl-item ok"><span class="dl-year">${data.events[id][0]}</span><span class="dl-text">${esc(data.events[id][1])}</span></div>`).join(''));
+      if (good < N) $('#dlList').insertAdjacentHTML('beforeend', `<p class="howto" style="margin-top:14px">The right order:</p>` + right.map(id => `<div class="dl-item ok"><span class="dl-year">${yr(data.events[id][0])}</span><span class="dl-text">${esc(data.events[id][1])}</span></div>`).join(''));
       say(good === N ? `All ten in order, with ${st.checks} check${st.checks === 1 ? '' : 's'}. More tomorrow.` : `${good} of ${N} in the right place. More tomorrow.`); }
     else $('#dlCheck').textContent = `Check the order (${CHECKS - st.checks} left)`;
   };
-  const moved = () => { marks = null; say(''); LS.set('dl:' + todayKey(), st); draw(); };
+  const yr = y => y < 0 ? `${-y} BC` : y < 1000 ? `AD ${y}` : y;
+  const moved = () => { marks = null; say(''); LS.set('dl2:' + todayKey(), st); draw(); };
+  // Tap one event, then tap where it goes (easier than dragging on a phone). Keys do the same.
+  const moveTo = (i, j) => { const [id] = st.order.splice(i, 1); st.order.splice(j, 0, id); };
+  $('#dlList').addEventListener('click', e => {
+    if (st.over || e.target.closest('.dl-grip')) return; const it = e.target.closest('.dl-item[data-i]'); if (!it) return; const i = +it.dataset.i;
+    if (pick == null || pick === i) { pick = pick === i ? null : i; draw(); } else { moveTo(pick, i); pick = null; moved(); }
+  });
   // Drag an event by its handle; the others make room as it passes. The page scrolls when the finger nears an edge.
   let drag = null;
   $('#dlList').addEventListener('pointerdown', e => {
@@ -347,16 +373,21 @@ async function dateline() {
     e.preventDefault(); const i = +g.dataset.i, j = i + (e.key === 'ArrowUp' ? -1 : 1); if (j < 0 || j >= N) return;
     [st.order[i], st.order[j]] = [st.order[j], st.order[i]]; moved(); $(`#dlList .dl-grip[data-i="${j}"]`).focus();
   });
-  $('#dlCheck').onclick = () => { st.checks++; marks = true; const good = st.order.filter((id, i) => id === right[i]).length; if (good === N || st.checks >= CHECKS) st.over = true; else say(`${good} of ${N} in the right place.`); LS.set('dl:' + todayKey(), st); draw(); };
-  keyHandler = null; draw();
+  $('#dlCheck').onclick = () => { if (st.over) return; st.checks++; marks = true; pick = null; const good = st.order.filter((id, i) => id === right[i]).length; if (good === N || st.checks >= CHECKS) st.over = true; else say(`${good} of ${N} in the right place.`); LS.set('dl2:' + todayKey(), st); draw(); };
+  keyHandler = e => { if (e.metaKey || e.ctrlKey || e.altKey || st.over || e.target.closest('.dl-grip')) return;
+    if (e.key === 'Enter') { e.preventDefault(); $('#dlCheck').onclick(); }
+    else if (e.key === 'Escape') { pick = null; draw(); }
+    else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && pick != null) { e.preventDefault(); const j = pick + (e.key === 'ArrowUp' ? -1 : 1); if (j < 0 || j >= N) return; moveTo(pick, j); pick = j; moved(); }
+    else if (/^[a-j]$/i.test(e.key)) { const i = e.key.toLowerCase().charCodeAt(0) - 97; if (pick == null || pick === i) { pick = pick === i ? null : i; draw(); } else { moveTo(pick, i); pick = i; moved(); } } };
+  draw();
 }
 
 // ------------------------------------------------------------------ The Quiz (one question from each category)
 async function quiz() {
   frame('The Quiz');
   const data = await load('trivia'); const n = dayNo(data.start);
-  const qs = data.cats.map((cat, i) => { const q = cat.q[n % cat.q.length]; return { cat: cat.name, text: q[0], right: q[1][0], opts: shuffle(q[1], 500 + n * 7 + i) }; });
-  const st = LS.get('qz:' + todayKey(), { picks: [] });
+  const qs = data.cats.map((cat, i) => { const q = cat.q[shuffle(cat.q.map((_, k) => k), 900 + i)[n % cat.q.length]]; return { cat: cat.name, text: q[0], right: q[1][0], opts: shuffle(q[1], 500 + n * 7 + i) }; });
+  const st = LS.get('qz2:' + todayKey(), { picks: [] });
   const draw = () => {
     const i = st.picks.length, score = st.picks.filter((x, k) => x === qs[k].right).length;
     if (i >= qs.length) {
@@ -366,13 +397,17 @@ async function quiz() {
     }
     const q = qs[i];
     $('#main').innerHTML = `<div class="qz-dots">${qs.map((x, k) => `<i class="${k < i ? (st.picks[k] === x.right ? 'ok' : 'no') : k === i ? 'now' : ''}"></i>`).join('')}</div><p class="qz-cat">${esc(q.cat)}</p><p class="qz-q">${esc(q.text)}</p>
-      <div class="qz-opts" id="qzOpts">${q.opts.map(o => `<button data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div><div class="msg" id="qzMsg"></div><div class="row"><button class="btn hidden" id="qzNext">${i === qs.length - 1 ? 'See the score' : 'Next question'}</button></div>`;
+      <div class="qz-opts" id="qzOpts">${q.opts.map((o, k) => `<button data-o="${esc(o)}"><span class="qz-l">${'ABCD'[k]}</span>${esc(o)}</button>`).join('')}</div><div class="msg" id="qzMsg"></div><div class="row"><button class="btn hidden" id="qzNext">${i === qs.length - 1 ? 'See the score' : 'Next question'} ${kbd('⏎')}</button></div>
+      ${rules(`<p>Six questions a day, one from each category. Pick an answer; you get one try. Your score is kept for the day.</p><p>On a keyboard: A, B, C or D (or 1 to 4) to answer, Enter for the next question.</p>`)}`;
     $('#qzOpts').onclick = e => { const b = e.target.closest('button'); if (!b || $('#qzOpts').dataset.done) return; $('#qzOpts').dataset.done = 1;
       const pick = b.dataset.o; st.picks.push(pick); LS.set('qz:' + todayKey(), st);
       for (const x of $('#qzOpts').children) { if (x.dataset.o === q.right) x.classList.add('ok'); else if (x === b) x.classList.add('no'); x.disabled = true; }
       $('#qzMsg').textContent = pick === q.right ? 'Right.' : `It was: ${q.right}.`; $('#qzNext').classList.remove('hidden'); $('#qzNext').onclick = draw; };
   };
-  keyHandler = null; draw();
+  keyHandler = e => { if (e.metaKey || e.ctrlKey || e.altKey) return; const o = $('#qzOpts'); if (!o) return;
+    if (e.key === 'Enter') { const nx = $('#qzNext'); if (nx && !nx.classList.contains('hidden')) { e.preventDefault(); draw(); } return; }
+    const k = 'abcd'.indexOf(e.key.toLowerCase()), d = '1234'.indexOf(e.key), b = o.children[k >= 0 ? k : d]; if (b && !o.dataset.done) b.click(); };
+  draw();
 }
 
 // ------------------------------------------------------------------ routing

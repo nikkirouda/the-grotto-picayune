@@ -140,3 +140,30 @@ details.y { margin-top: 24px; color: var(--muted); font-size: .9rem; border-top:
 .xw-list button { font-size: .88rem; padding: 6px 8px; }
 .xw-list button.full { color: var(--muted); }
 .game-card:nth-child(7n+7) .gi { background: #8a6d3b; }
+
+/* ---- 2026-12-10 rework: rules folded at the foot, bigger targets on a phone, key hints on a laptop */
+details.rules { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 10px; color: var(--muted); font-size: .9rem; line-height: 1.5; }
+details.rules summary { cursor: pointer; font-weight: 600; color: var(--ink); padding: 8px 0; list-style-position: inside; }
+details.rules p { margin: 6px 0 10px; }
+kbd.kh { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  kbd.kh { display: inline-block; font: 600 .66rem var(--sans); color: var(--muted); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin-left: 6px; vertical-align: middle; line-height: 1.5; text-transform: none; letter-spacing: 0; }
+  .btn:not(.quiet) kbd.kh { color: inherit; border-color: currentColor; opacity: .7; }
+  .fc-grid button { position: relative; }
+  .fc-grid button kbd.kh { position: absolute; top: 4px; left: 4px; margin: 0; }
+  .fc-grid button.sel kbd.kh { color: var(--bg); border-color: var(--bg); }
+  .dl-year kbd.kh { margin-left: 4px; }
+}
+.btn { min-height: 48px; }
+.fc-grid { gap: 7px; }
+.fc-grid button { min-height: 76px; font-size: clamp(.66rem, 3.3vw, .95rem); touch-action: manipulation; }
+.tc-tray button, .sp-kb button, .qz-opts button, .dl-item, .xw-cell { touch-action: manipulation; }
+.tc-tray { grid-template-columns: repeat(3, 84px); } .tc-tray button { height: 74px; }
+.sp-kb div { gap: 4px; } .sp-kb button { max-width: 48px; height: 58px; font-size: 1.15rem; }
+.sp-kb button.wide { max-width: 72px; }
+.dl-item { cursor: pointer; min-height: 56px; }
+.dl-item.picked { border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 45%, transparent); }
+.dl-grip { width: 48px; height: 52px; }
+.qz-opts button { display: flex; align-items: center; gap: 12px; min-height: 58px; }
+.qz-l { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); font-weight: 700; font-size: .85rem; color: var(--muted); }
+@media (max-width: 380px) { .tc-tray { grid-template-columns: repeat(3, 72px); } .tc-tray button { height: 66px; } }
