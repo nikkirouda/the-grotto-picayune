@@ -10,7 +10,7 @@ const LS = {
   set(k, v) { try { localStorage.setItem('picayune:play:' + k, JSON.stringify(v)); } catch {} },
 };
 // The styles travel with this file: whatever copy of the page the browser kept, the right stylesheet is loaded.
-const PLAY_V = 28;
+const PLAY_V = 29;
 if (!document.querySelector(`link[href="play.css?v=${PLAY_V}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `play.css?v=${PLAY_V}`; document.head.appendChild(l); document.querySelectorAll('style').forEach(x => x.remove()); }
 try { const t = JSON.parse(localStorage.getItem('picayune:theme')); if (t) document.documentElement.dataset.theme = t; } catch {}
 
@@ -57,8 +57,8 @@ function hub() {
     ${card('#columns', '▥', 'Four Columns', 'Sixteen words, four hidden groups.', st('fc2', x => x.over ? (x.solved.length === 4 ? 'solved' : 'played') : ''))}
     ${card('#crossword', '▦', 'The Crossword', 'A traditional grid, nine squares by nine.', st('cw', x => x.over ? (x.revealed ? 'shown' : 'solved') : ''))}
     ${card('#mini', '▫', 'The Mini', 'A small grid: three across, three down.', st('xw', x => x.over ? (x.revealed ? 'shown' : 'solved') : ''))}
-    ${card('#dateline', '⏳', 'Dateline', 'Ten events from history, to put in order.', st('dl2', x => x.over ? 'played' : ''))}
-    ${card('#quiz', '?', 'The Quiz', 'Six questions, one from each category.', st('qz2', x => x.picks.length >= 6 ? 'played' : ''))}
+    ${card('#dateline', '⏳', 'Dateline', 'Ten events from history, to put in order.', st('dl3', x => x.over ? 'played' : ''))}
+    ${card('#quiz', '?', 'The Quiz', 'Six questions, one from each category.', st('qz3', x => x.picks.length >= 6 ? 'played' : ''))}
     </div>
     <h3>From elsewhere · free</h3>
     <div class="shelf">${SHELF.map(g => card(g.embed ? '#g:' + g.id : g.url, g.icon, g.name, g.d, '', !g.embed, true)).join('')}</div>
@@ -310,14 +310,23 @@ async function dateline() {
   const N = 10, CHECKS = 4;   // ten events, four checks (Captain's word 2026-11-28)
   frame('Dateline');
   const data = await load('timeline'); const n = dayNo(data.start), E = data.events.length;
-  // Deal the whole deck before any event comes round again: each pass through the list is its own shuffle, and
-  // day n takes the next ten cards. (Was a fresh shuffle each day, which kept dealing the same few events.)
-  const deck = k => shuffle(data.events.map((_, i) => i), 4242 + Math.floor(k / E))[k % E];
-  const picks = []; for (let k = n * N; picks.length < N; k++) { const id = deck(k); if (!picks.includes(id)) picks.push(id); }
-  const right = picks.slice().sort((a, b) => data.events[a][0] - data.events[b][0]);
-  let start = shuffle(picks, 77 + n); if (start.join() === right.join()) start = start.reverse();
-  let st = LS.get('dl2:' + todayKey(), null);
-  if (!st || st.order.length !== N) st = { order: start, checks: 0, over: false };
+  // Never the same event twice (Captain's word 2026-12-11). One schedule for every device: each pass through the
+  // list is its own shuffle, events never yet shown first and those already shown (third field 1) last, and day n
+  // takes the next ten cards, skipping any year already in the hand. On top, this device remembers every event it
+  // has shown ('seen:dl') and passes over them, so a change to the list can't bring one back.
+  const ev = data.events, txt = i => ev[i][1], seen = new Set(LS.get('seen:dl', []));
+  const passes = {}, pass = c => passes[c] || (passes[c] = [...shuffle(ev.map((_, i) => i).filter(i => !ev[i][2]), 4242 + c), ...shuffle(ev.map((_, i) => i).filter(i => ev[i][2]), 5353 + c)]);
+  const deck = k => pass(Math.floor(k / E))[k % E];
+  const deal = useSeen => { const p = []; for (let k = n * N; p.length < N && k < n * N + 3 * E; k++) { const id = deck(k); if (p.includes(id) || p.some(x => ev[x][0] === ev[id][0]) || (useSeen && seen.has(txt(id)))) continue; p.push(id); } return p; };
+  let st = LS.get('dl3:' + todayKey(), null);
+  if (st && (st.order.length !== N || (st.texts || []).join('|') !== st.order.map(txt).join('|'))) st = null;   // the list changed under today's game
+  let picks;
+  if (st) picks = st.order.slice();
+  else { picks = deal(true); if (picks.length < N) picks = deal(false); }
+  const right = picks.slice().sort((a, b) => ev[a][0] - ev[b][0]);
+  if (!st) { let start = shuffle(picks, 77 + n); if (start.join() === right.join()) start = start.reverse(); st = { order: start, checks: 0, over: false };
+    picks.forEach(id => seen.add(txt(id))); LS.set('seen:dl', [...seen]); }
+  st.texts = st.order.map(txt); LS.set('dl3:' + todayKey(), st);   // keep today's hand, so a reload deals the same ten
   $('#main').innerHTML = `<div id="dlList" class="dl-list"></div><div class="msg" id="dlMsg"></div>
     <div class="row"><button class="btn" id="dlCheck">Check the order</button></div>
     ${rules(`<p>Put these ten events in order, earliest at the top. Drag one by its handle, or tap an event and then tap where it should go. You have four checks; each shows which ones are in the right place.</p><p>On a keyboard: type an event's letter to pick it up, then the arrow keys to move it (or another letter to drop it there); Enter checks.</p>`)}`;
@@ -333,7 +342,7 @@ async function dateline() {
     else $('#dlCheck').textContent = `Check the order (${CHECKS - st.checks} left)`;
   };
   const yr = y => y < 0 ? `${-y} BC` : y < 1000 ? `AD ${y}` : y;
-  const moved = () => { marks = null; say(''); LS.set('dl2:' + todayKey(), st); draw(); };
+  const moved = () => { marks = null; say(''); st.texts = st.order.map(txt); LS.set('dl3:' + todayKey(), st); draw(); };
   // Tap one event, then tap where it goes (easier than dragging on a phone). Keys do the same.
   const moveTo = (i, j) => { const [id] = st.order.splice(i, 1); st.order.splice(j, 0, id); };
   $('#dlList').addEventListener('click', e => {
@@ -373,7 +382,7 @@ async function dateline() {
     e.preventDefault(); const i = +g.dataset.i, j = i + (e.key === 'ArrowUp' ? -1 : 1); if (j < 0 || j >= N) return;
     [st.order[i], st.order[j]] = [st.order[j], st.order[i]]; moved(); $(`#dlList .dl-grip[data-i="${j}"]`).focus();
   });
-  $('#dlCheck').onclick = () => { if (st.over) return; st.checks++; marks = true; pick = null; const good = st.order.filter((id, i) => id === right[i]).length; if (good === N || st.checks >= CHECKS) st.over = true; else say(`${good} of ${N} in the right place.`); LS.set('dl2:' + todayKey(), st); draw(); };
+  $('#dlCheck').onclick = () => { if (st.over) return; st.checks++; marks = true; pick = null; const good = st.order.filter((id, i) => id === right[i]).length; if (good === N || st.checks >= CHECKS) st.over = true; else say(`${good} of ${N} in the right place.`); LS.set('dl3:' + todayKey(), st); draw(); };
   keyHandler = e => { if (e.metaKey || e.ctrlKey || e.altKey || st.over || e.target.closest('.dl-grip')) return;
     if (e.key === 'Enter') { e.preventDefault(); $('#dlCheck').onclick(); }
     else if (e.key === 'Escape') { pick = null; draw(); }
@@ -386,8 +395,18 @@ async function dateline() {
 async function quiz() {
   frame('The Quiz');
   const data = await load('trivia'); const n = dayNo(data.start);
-  const qs = data.cats.map((cat, i) => { const q = cat.q[shuffle(cat.q.map((_, k) => k), 900 + i)[n % cat.q.length]]; return { cat: cat.name, text: q[0], right: q[1][0], opts: shuffle(q[1], 500 + n * 7 + i) }; });
-  const st = LS.get('qz2:' + todayKey(), { picks: [] });
+  // Never the same question twice (Captain's word 2026-12-11): each category runs through its whole shuffled list,
+  // one a day, the same on every device; this device also remembers every question it has asked ('seen:qz') and
+  // moves on to the next one it hasn't. Today's six are kept with today's game, so a reload never changes them.
+  const st = LS.get('qz3:' + todayKey(), { picks: [] }), seen = new Set(LS.get('seen:qz', []));
+  const find = t => { for (const c of data.cats) { const q = c.q.find(x => x[0] === t); if (q) return q; } return null; };
+  const qs = data.cats.map((cat, i) => {
+    let q = st.asked && st.asked[i] ? find(st.asked[i]) : null;
+    if (!q) { const order = shuffle(cat.q.map((_, k) => k), 900 + i), L = cat.q.length;
+      for (let k = 0; k < L && !q; k++) { const c = cat.q[order[(n + k) % L]]; if (!seen.has(c[0])) q = c; }
+      if (!q) q = cat.q[order[n % L]]; }
+    return { cat: cat.name, text: q[0], right: q[1][0], opts: shuffle(q[1], 500 + n * 7 + i) }; });
+  if (!st.asked || st.asked.join('|') !== qs.map(q => q.text).join('|')) { st.asked = qs.map(q => q.text); qs.forEach(q => seen.add(q.text)); LS.set('seen:qz', [...seen]); LS.set('qz3:' + todayKey(), st); }
   const draw = () => {
     const i = st.picks.length, score = st.picks.filter((x, k) => x === qs[k].right).length;
     if (i >= qs.length) {
