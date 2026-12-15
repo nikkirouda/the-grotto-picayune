@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://api.open-meteo.com https://geocoding-api.open-meteo.com; frame-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#1f3a5f">
 <title>The Grotto Picayune</title>
@@ -18,7 +19,7 @@
   <div class="masthead">
     <button class="icon-btn menu-btn" id="menuBtn" title="Sections" aria-label="Sections" aria-controls="menu" aria-expanded="false">☰</button>
     <a class="brand" href="#/foryou"><span class="brand-mark" aria-hidden="true"></span>The Grotto Picayune</a>
-    <form class="search" id="searchForm" role="search" onsubmit="return false">
+    <form class="search" id="searchForm" role="search">
       <input id="q" type="search" placeholder="Search the week's stories" autocomplete="off" aria-label="Search">
     </form>
     <div class="tools">

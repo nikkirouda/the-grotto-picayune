@@ -65,6 +65,8 @@ TRACKING = {"utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content
 def canonical(url):
     try:
         p = urlparse(url.strip())
+        if p.scheme.lower() not in ("http", "https") or not p.netloc:
+            return ""                      # only web links reach the page (security pass 2026-12-15)
         q = [(k, v) for k, v in parse_qsl(p.query, keep_blank_values=True) if k.lower() not in TRACKING]
         host = p.netloc.lower()
         if host.startswith("www."):
@@ -72,7 +74,7 @@ def canonical(url):
         path = p.path.rstrip("/") or "/"
         return urlunparse(("https", host, path, "", urlencode(q), ""))
     except Exception:
-        return url
+        return ""                          # never pass an unparseable link through raw
 
 TAG_RE = re.compile(r"<[^>]+>")
 WS_RE = re.compile(r"\s+")
@@ -192,8 +194,11 @@ def fetch_source(src, http_cache):
         if src.get("min_title_words") and len(title.split()) < src["min_title_words"]:
             continue                       # section, staff and menu pages a search feed lists (Herald, 2026-11-29)
         img = abs_url(link, entry_image(e))
+        url = canonical(link)
+        if not url:
+            continue                       # no usable web link, no story
         items.append({
-            "url": canonical(link),
+            "url": url,
             "orig_url": link,
             "title": title,
             "summary": trim(summary),
