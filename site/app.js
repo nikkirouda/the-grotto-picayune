@@ -292,12 +292,12 @@ function card(it, lead) {
   if (lead) n.classList.add('lead');
   if (read[it.id]) n.classList.add('read');
   const img = $('img', n), th = $('.thumb', n);
-  if (it.image && opts.images) { img.src = it.image; img.onerror = () => n.classList.add('noimg'); th.href = it.url; } else n.classList.add('noimg');
+  if (it.image && opts.images) { img.src = it.image; img.onerror = () => n.classList.add('noimg'); th.href = webUrl(it.url); } else n.classList.add('noimg');
   const src = sourceById[it.source] || {};
-  $('.source', n).textContent = it._src; $('.source', n).href = src.home || it.url;
+  $('.source', n).textContent = it._src; $('.source', n).href = webUrl(src.home) || webUrl(it.url);
   $('time', n).textContent = ago(it.published); $('time', n).dateTime = it.published; $('time', n).title = new Date(it.published).toLocaleString();
   if (it.also && it.also.length) $('.also', n).textContent = ` · also in ${it.also.map(s => (sourceById[s] || {}).name || s).slice(0, 2).join(', ')}`;
-  $('.title', n).textContent = it.title; $('.title', n).href = it.url;
+  $('.title', n).textContent = it.title; $('.title', n).href = webUrl(it.url);
   $('.summary', n).textContent = it.summary || '';
   const v = votes[it.id];
   if (v && !v.auto) $(v.v > 0 ? '.up' : '.down', n).classList.add('on');
@@ -339,7 +339,7 @@ async function openReader(it, n) {
   readerItem = it;
   const r = $('#reader');
   $('#readerSrc').textContent = it._src;
-  $('#readerOpen').href = it.url;
+  $('#readerOpen').href = webUrl(it.url);
   $('#readerTitle').textContent = it.title;
   $('#readerMeta').textContent = new Date(it.published).toLocaleString() + (it.reader ? ` · about ${Math.max(1, Math.round(it.reader / 230))} min read` : '');
   const img = $('#readerImg');
@@ -369,7 +369,7 @@ async function openReader(it, n) {
   } catch (e) {
     if (readerItem !== it) return;
     const canLoad = canFetchOnTap(it);
-    $('#readerText').innerHTML = `${it.summary ? `<p>${esc(it.summary)}</p>` : ''}<p class="muted">The full text is not in the paper just now (${esc(e.message)}). ${canLoad ? '<button class="load-now" id="loadNow">Load it now</button> fetches a fresh copy (about a minute), or ' : ''}<a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">read it at ${esc(it._src)} ↗</a>.</p>`;
+    $('#readerText').innerHTML = `${it.summary ? `<p>${esc(it.summary)}</p>` : ''}<p class="muted">The full text is not in the paper just now (${esc(e.message)}). ${canLoad ? '<button class="load-now" id="loadNow">Load it now</button> fetches a fresh copy (about a minute), or ' : ''}<a href="${esc(webUrl(it.url))}" target="_blank" rel="noopener noreferrer">read it at ${esc(it._src)} ↗</a>.</p>`;
     if (canLoad) $('#loadNow').onclick = () => loadNow(it);
   }
 }
@@ -382,7 +382,7 @@ async function loadNow(it) {
     renderArticle(it, art, art.text || '');
   } catch (e) {
     if (readerItem !== it) return;
-    $('#readerText').innerHTML = `${it.summary ? `<p>${esc(it.summary)}</p>` : ''}<p class="muted">The fresh copy would not show either (${esc(e.message)}). <a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">Read it at ${esc(it._src)} ↗</a>.</p>`;
+    $('#readerText').innerHTML = `${it.summary ? `<p>${esc(it.summary)}</p>` : ''}<p class="muted">The fresh copy would not show either (${esc(e.message)}). <a href="${esc(webUrl(it.url))}" target="_blank" rel="noopener noreferrer">Read it at ${esc(it._src)} ↗</a>.</p>`;
   }
 }
 async function editionArticle(it) {
@@ -443,7 +443,7 @@ async function fetchOnTap(it, fresh) {
   if (bytes) return openOnTapFile(bytes);
   if (!await gh('actions/workflows/read.yml/dispatches', { method: 'POST', body: JSON.stringify({ ref: 'main', inputs: { id: it.id } }) })) throw new Error('GitHub could not find the fetch-on-tap job');
   const t0 = Date.now();
-  const show = () => { if (readerItem === it) $('#readerText').innerHTML = `${it.summary ? `<p>${esc(it.summary)}</p>` : ''}<p class="muted">Fetching the full story into the paper… ${Math.round((Date.now() - t0) / 1000)}s (usually under a minute). <a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">Or read it at ${esc(it._src)} ↗</a></p>`; };
+  const show = () => { if (readerItem === it) $('#readerText').innerHTML = `${it.summary ? `<p>${esc(it.summary)}</p>` : ''}<p class="muted">Fetching the full story into the paper… ${Math.round((Date.now() - t0) / 1000)}s (usually under a minute). <a href="${esc(webUrl(it.url))}" target="_blank" rel="noopener noreferrer">Or read it at ${esc(it._src)} ↗</a></p>`; };
   show();
   while (Date.now() - t0 < 4 * 60e3) {
     await new Promise(r => setTimeout(r, 5000));
@@ -476,13 +476,18 @@ function renderArticle(it, art, text) {
     $('#readerFoot').textContent = `Fetched from ${it._src} for your reading only. Charts, videos and anything shown as a graphic stay at the source.`;
 }
 function imgKey(u) { try { let d = u; try { d = decodeURIComponent(u); } catch {} const at = [...d.matchAll(/https?:\/\//g)].map(m => m.index); if (at.length > 1) u = d.slice(at[at.length - 1]); const p = new URL(u); const path = p.pathname.replace(/(\.(jpe?g|png|webp|avif|gif))+$/i, ''); return (p.hostname.replace(/^www\./, '') + path.replace(/[-_/]\d{2,4}x\d{2,4}|[-_]\d{3,4}$/g, '')).toLowerCase(); } catch { return u; } }
+// only web links ever become an href (security pass 2026-12-15)
+const webUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
 const READER_TAGS = new Set(['P', 'H2', 'H3', 'H4', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'STRONG', 'EM', 'B', 'I', 'BR', 'IMG', 'FIGURE', 'FIGCAPTION', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD']);
 function sanitizeArticle(htmlText, hero, title) {
   // The build already cleaned this; a second pass costs nothing and keeps the page honest about what it renders.
   const doc = new DOMParser().parseFromString(htmlText, 'text/html');
+  const DROP = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'TEMPLATE', 'NOSCRIPT', 'SVG', 'MATH', 'FORM', 'INPUT', 'BUTTON', 'TEXTAREA', 'SELECT', 'LINK', 'META', 'BASE']);
   const walk = node => {
     for (const el of Array.from(node.children)) {
-      if (!READER_TAGS.has(el.tagName)) { el.replaceWith(...Array.from(el.childNodes)); continue; }
+      if (DROP.has(el.tagName.toUpperCase())) { el.remove(); continue; }
+      // unwrap a disallowed tag, then clean what was inside it too (security pass 2026-12-15: the moved children were never walked)
+      if (!READER_TAGS.has(el.tagName)) { const kids = Array.from(el.childNodes); el.replaceWith(...kids); const box = doc.createElement('div'); for (const k of kids) if (k.nodeType === 1) { const mark = doc.createComment(''); k.replaceWith(mark); box.appendChild(k); walk(box); mark.replaceWith(...Array.from(box.childNodes)); } continue; }
       if (el.tagName === 'IMG') {
         const src = el.getAttribute('src') || '';
         if (!/^https?:/.test(src) || (hero && imgKey(src) === hero)) { (el.closest('figure') || el).remove(); continue; }
