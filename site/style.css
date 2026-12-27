@@ -91,7 +91,8 @@ main { max-width: 1200px; margin: 0 auto; padding: 12px 16px 40px; }
 .foot { font-size: .8rem; text-align: center; padding: 10px 0 30px; }
 .gate { max-width: 420px; margin: 60px auto; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
 .gate form { display: flex; gap: 8px; }
-.gate input { flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.gate button { flex: none; }
+.gate input { flex: 1 1 auto; min-width: 0; font-size: 16px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
 .gate button, .drawer button:not(.icon-btn), .welcome button, .btn-like { background: var(--accent); color: var(--accent-ink); border: 0; padding: 8px 14px; border-radius: 8px; }
 .drawer button.danger { background: var(--dislike); color: #fff; }
 
@@ -207,3 +208,10 @@ main { max-width: 1200px; margin: 0 auto; padding: 12px 16px 40px; }
 #readerText th, #readerText td { border-bottom: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
 #readerText tr:first-child td, #readerText th { font-weight: 600; background: var(--bg2); }
 .storage-warning { background: color-mix(in srgb, var(--dislike) 18%, var(--bg)); border-bottom: 1px solid var(--dislike); color: var(--ink); padding: 12px 16px; font-size: .92rem; line-height: 1.45; }
+
+/* 2026-12-26 (Captain's screenshot): on a phone the name was cut to "The Grotto Pic" and Unlock spilled out of its card. */
+@media (max-width: 640px) {
+  .gate { margin: 32px 12px; padding: 20px; }
+  .masthead .brand { font-size: clamp(.92rem, 4.4vw, 1.1rem); letter-spacing: 0; gap: 0; text-overflow: ellipsis; }
+  .masthead .brand-mark { display: none; }
+}
