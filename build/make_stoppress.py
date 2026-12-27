@@ -7,10 +7,16 @@ Answers are common words (no plain plurals or -ed forms); guesses are every five
 import json, os, random, sys
 from wordfreq import zipf_frequency as z
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RUDE = {"anal","anus","arse","bitch","boob","cock","coon","crap","cunt","damn","dick","dildo","dyke","fag","fuck","homo","jism","kike","nazi","negro","nigga","piss","porn","pube","rape","scat","sexed","shit","slut","smut","spic","tits","turd","twat","wank","whore"}
+# Rude words. Blocked as whole words and their plain inflections only -- the old rule blocked any word that merely
+# CONTAINED one, which threw out grape and drape (rape), canal (anal), parse (arse), scrap (crap), spice (spic)...
+# (Captain, 2026-12-27). The few in HARD are blocked wherever they appear.
+RUDE = {"anal","anus","arse","bitch","boob","cock","coon","crap","cunt","damn","dick","dildo","dyke","fag","fuck","homo","jism","kike","nazi","negro","nigga","piss","porn","pube","rape","scat","sexed","shit","slut","smut","spic","tits","turd","twat","wank","whore","titty","titties","raping","rapist","raper","rapers","rapists"}
+HARD = ("fuck","shit","cunt","nigg","whore","bitch","wank","twat","dildo","jism","fagg","fagot","crapp","boobi","anall","anali")
+SUF = ("", "s", "es", "ed", "d", "ing", "y", "ier", "iest", "er", "ers", "ish", "o", "os")
+def rude(w): return any(h in w for h in HARD) or any(w == r + s for r in RUDE for s in SUF)
 five = sorted({w.strip().lower() for w in open(sys.argv[1]) if len(w.strip()) == 5 and w.strip().isalpha()})
 allset = set(five)
-ok = lambda w: not any(r in w for r in RUDE)
+ok = lambda w: not rude(w)
 answers = [w for w in five if ok(w) and z(w, "en") >= 3.7]
 four = {w.strip().lower() for w in open(sys.argv[1]) if len(w.strip()) in (3, 4)}
 answers = [w for w in answers if not (w.endswith("s") and not w.endswith("ss") and w[:-1] in four) and not (w.endswith("ed") and (w[:-2] in four or w[:-1] in four))]

@@ -15,12 +15,18 @@ import json, os, random, sys
 from wordfreq import zipf_frequency as z
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RUDE = {"anal","anus","arse","bitch","boob","cock","coon","crap","cunt","damn","dick","dildo","dyke","fag","fuck","homo","jism","kike","nazi","negro","nigga","piss","porn","pube","rape","scat","sexed","shit","slut","smut","spic","tits","turd","twat","wank","whore","titty","titties"}
+# Rude words. Blocked as whole words and their plain inflections only -- the old rule blocked any word that merely
+# CONTAINED one, which threw out grape and drape (rape), canal (anal), parse (arse), scrap (crap), spice (spic)...
+# (Captain, 2026-12-27). The few in HARD are blocked wherever they appear.
+RUDE = {"anal","anus","arse","bitch","boob","cock","coon","crap","cunt","damn","dick","dildo","dyke","fag","fuck","homo","jism","kike","nazi","negro","nigga","piss","porn","pube","rape","scat","sexed","shit","slut","smut","spic","tits","turd","twat","wank","whore","titty","titties","raping","rapist","raper","rapers","rapists"}
+HARD = ("fuck","shit","cunt","nigg","whore","bitch","wank","twat","dildo","jism","fagg","fagot","crapp","boobi","anall","anali")
+SUF = ("", "s", "es", "ed", "d", "ing", "y", "ier", "iest", "er", "ers", "ish", "o", "os")
+def rude(w): return any(h in w for h in HARD) or any(w == r + s for r in RUDE for s in SUF)
 # Mostly people's names, though ENABLE lists them: accepted as "more", never needed for the win.
 NAMES = set("abigail anna barb beth billie bobby bree brit britt burke carlin cate colly cory delly devon donna dory eddy gill glen jenny kerry laura leone linn lulu madonna maria maud mina moira nancy nellie nelly otto parker perry rhea tammy terry tiffany toby tommy tony tori tory tyne vita wynn".split())
 words = [w.strip().lower() for w in open(sys.argv[1]) if w.strip().isalpha()]
 lex = set(words)
-words = [w for w in words if len(w) >= 4 and len(set(w)) <= 7 and not any(r in w for r in RUDE)]
+words = [w for w in words if len(w) >= 4 and len(set(w)) <= 7 and not rude(w)]
 freq = {w: z(w, "en") for w in words}
 zz = lambda w: freq[w] if w in freq else z(w, "en")
 
