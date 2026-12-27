@@ -26,7 +26,7 @@ def rude(w): return any(h in w for h in HARD) or any(w == r + s for r in RUDE fo
 NAMES = set("abigail anna barb beth billie bobby bree brit britt burke carlin cate colly cory delly devon donna dory eddy gill glen jenny kerry laura leone linn lulu madonna maria maud mina moira nancy nellie nelly otto parker perry rhea tammy terry tiffany toby tommy tony tori tory tyne vita wynn".split())
 words = [w.strip().lower() for w in open(sys.argv[1]) if w.strip().isalpha()]
 lex = set(words)
-words = [w for w in words if len(w) >= 4 and len(set(w)) <= 7 and not rude(w)]
+words = [w for w in words if len(w) >= 4 and len(set(w)) <= 7]   # rude words stay in: accepted as "more", never on the list
 freq = {w: z(w, "en") for w in words}
 zz = lambda w: freq[w] if w in freq else z(w, "en")
 
@@ -44,7 +44,7 @@ def bases(w):
 def common(w):
     return zz(w) >= 3.0 or (zz(w) >= 1.5 and any(zz(b) >= 3.5 for b in bases(w)))
 
-ok = {w for w in words if common(w) and w not in NAMES}
+ok = {w for w in words if common(w) and w not in NAMES and not rude(w)}
 seeds = sorted({"".join(sorted(set(w))) for w in ok if len(set(w)) == 7 and "s" not in w and zz(w) >= 3.0})
 rng = random.Random(20261210); rng.shuffle(seeds)
 out, used_sets = [], set()

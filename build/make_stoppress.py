@@ -2,7 +2,8 @@
 
     python3 build/make_stoppress.py /path/to/enable1.txt     (needs: pip install wordfreq)
 
-Answers are common words (no plain plurals or -ed forms); guesses are every five-letter word in ENABLE.
+Answers are common words (no plain plurals or -ed forms, never a rude word); guesses are every five-letter word in
+ENABLE, rude ones included (Captain, 2026-12-27: a guess is just a word).
 """
 import json, os, random, sys
 from wordfreq import zipf_frequency as z
@@ -21,6 +22,6 @@ answers = [w for w in five if ok(w) and z(w, "en") >= 3.7]
 four = {w.strip().lower() for w in open(sys.argv[1]) if len(w.strip()) in (3, 4)}
 answers = [w for w in answers if not (w.endswith("s") and not w.endswith("ss") and w[:-1] in four) and not (w.endswith("ed") and (w[:-2] in four or w[:-1] in four))]
 random.Random(1128).shuffle(answers)
-json.dump({"start": "2026-11-28", "answers": answers, "guesses": "".join(w for w in five if ok(w))},
+json.dump({"start": "2026-11-28", "answers": answers, "guesses": "".join(five)},
           open(os.path.join(ROOT, "site", "play", "stoppress.json"), "w"), separators=(",", ":"))
 print(len(answers), "answers;", len(five), "guesses; first five:", answers[:5])
